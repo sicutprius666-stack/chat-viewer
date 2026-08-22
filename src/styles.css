@@ -1,0 +1,1042 @@
+/* =========================================================
+   ChatViewer — стили (v3 — фиксы прокрутки/темы/layout/стикеров)
+   ========================================================= */
+
+:root,
+[data-theme="dark"] {
+  --bg: #0f1115;
+  --bg-elevated: #181b22;
+  --bg-sidebar: #0a0c10;
+  --bg-bubble-in: #1c2028;
+  --bg-bubble-out: #2b5d4f;
+  --text-bubble-out: #ffffff;
+  --text-bubble-in: #e6e7eb;
+  --text: #e7e8ec;
+  --text-dim: #7c8089;
+  --text-faint: #565a63;
+  --accent: #5b9a8a;
+  --accent-soft: rgba(91, 154, 138, 0.14);
+  --border: #22252c;
+  --border-soft: #1a1d23;
+  --danger: #c25c4f;
+  --danger-soft: rgba(194, 92, 79, 0.14);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.55);
+  --bubble-radius: 14px;
+  --anim: 0.18s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+[data-theme="light"] {
+  --bg: #f4f5f1;
+  --bg-elevated: #ffffff;
+  --bg-sidebar: #ebede8;
+  --bg-bubble-in: #ffffff;
+  --bg-bubble-out: #e0f0d8;
+  --text-bubble-out: #1c2024;
+  --text-bubble-in: #1c2024;
+  --text: #1c2024;
+  --text-dim: #6c7077;
+  --text-faint: #9aa0a8;
+  --accent: #4b8a76;
+  --accent-soft: rgba(75, 138, 118, 0.12);
+  --border: #dadbd3;
+  --border-soft: #e3e4dd;
+  --danger: #b04638;
+  --danger-soft: rgba(176, 70, 56, 0.1);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.15);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter", -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-faint);
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  height: 100vh;
+  animation: app-fade-in 0.4s ease;
+}
+
+@keyframes app-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* =========================================================
+   Sidebar — flex layout fixed so GhostCorp footer never disappears
+   ========================================================= */
+.sidebar {
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;            /* explicit height so children can flex */
+  overflow: hidden;         /* prevent children from pushing footer out */
+  position: relative;
+}
+
+.sidebar-header {
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  flex-shrink: 0;            /* don't shrink */
+}
+
+.sidebar-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.sidebar-title {
+  font-family: "Inter", -apple-system, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  margin: 0;
+  color: var(--text);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: var(--anim);
+  flex-shrink: 0;
+}
+.icon-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: scale(1.05);
+}
+
+/* Language toggle reuses the round icon button, but carries a text label
+   instead of an SVG, so it needs its own type scale. */
+.lang-btn {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-family: inherit;
+}
+
+.theme-toggle-round {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: var(--anim);
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.theme-toggle-round:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  transform: rotate(20deg) scale(1.05);
+}
+.theme-toggle-round.dark svg {
+  color: #c9b458;
+}
+.theme-toggle-round.light svg {
+  color: #e08a3c;
+}
+
+.import-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-btn {
+  width: 100%;
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: var(--anim);
+  font-family: inherit;
+}
+.import-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.import-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.import-btn svg {
+  flex-shrink: 0;
+}
+
+.import-progress {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--accent);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.6; }
+  50%      { opacity: 1; }
+}
+
+.search-box {
+  margin: 10px 14px;
+  padding: 8px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  width: calc(100% - 28px);
+  transition: var(--anim);
+  flex-shrink: 0;            /* don't shrink the search */
+}
+.search-box:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.search-box::placeholder {
+  color: var(--text-dim);
+}
+
+.chat-list {
+  flex: 1 1 auto;
+  min-height: 0;             /* CRITICAL: allows it to shrink inside flex container */
+  overflow-y: auto;
+}
+
+.chat-list-empty {
+  padding: 16px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.chat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  position: relative;
+  transition: background var(--anim);
+  animation: chat-slide-in 0.25s ease both;
+}
+@keyframes chat-slide-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.chat-item:hover {
+  background: var(--accent-soft);
+}
+.chat-item.active {
+  background: var(--accent-soft);
+}
+.chat-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.source-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font-size: 8px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2a7ab1;
+  color: #fff;
+  border: 2px solid var(--bg-sidebar);
+  line-height: 1;
+}
+.source-badge.wa {
+  background: #25a35a;
+}
+
+.chat-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-item-name {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.chat-item-preview {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.chat-item-count {
+  font-size: 10px;
+  color: var(--text-faint);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  flex-shrink: 0;
+}
+
+.sidebar-footer {
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-soft);
+  text-align: center;
+  flex-shrink: 0;            /* CRITICAL: footer stays put */
+  background: var(--bg-sidebar);
+}
+
+.ghostcorp-link {
+  font-size: 11px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  color: var(--text-faint);
+  text-decoration: none;
+  letter-spacing: 0.5px;
+  transition: color var(--anim);
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+.ghostcorp-link:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* =========================================================
+   Chat view
+   ========================================================= */
+.chat-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;             /* allow children to manage their own scroll */
+  background: var(--bg);
+  height: 100vh;
+  overflow: hidden;
+}
+
+.chat-header {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg);
+  min-height: 56px;
+  flex-shrink: 0;
+}
+
+.chat-header-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  flex-wrap: wrap;
+}
+
+.src-tag {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+.src-tag.tg {
+  background: rgba(42, 122, 177, 0.18);
+  color: #4a9bd6;
+}
+.src-tag.wa {
+  background: rgba(37, 163, 90, 0.18);
+  color: #36b374;
+}
+.src-tag.group {
+  background: rgba(180, 90, 200, 0.18);
+  color: #b45ac8;
+}
+
+.id-btn {
+  font-size: 11px;
+  padding: 3px 8px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  transition: var(--anim);
+}
+.id-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.id-form {
+  padding: 12px 20px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+.id-form-text {
+  font-size: 12px;
+  color: var(--text-dim);
+  line-height: 1.55;
+  margin-bottom: 8px;
+}
+.id-form-text code {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  background: var(--bg);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.id-form-row {
+  display: flex;
+  gap: 8px;
+}
+.id-form-input {
+  flex: 1;
+  padding: 7px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+}
+.id-form-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.id-form-ok, .id-form-cancel {
+  padding: 7px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  transition: var(--anim);
+}
+.id-form-ok {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.id-form-ok:hover { filter: brightness(1.1); }
+.id-form-cancel:hover { border-color: var(--danger); color: var(--danger); }
+
+.chat-header-sub {
+  font-size: 11px;
+  color: var(--text-dim);
+  font-family: "SFMono-Regular", Consolas, monospace;
+}
+
+.chat-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chat-search {
+  padding: 6px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12px;
+  width: 220px;
+  transition: var(--anim);
+}
+.chat-search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.chat-search::placeholder {
+  color: var(--text-dim);
+}
+
+.search-results-label {
+  align-self: center;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+/* CRITICAL fix for scroll: messages container owns its overflow,
+   and is bounded by the parent flex layout. */
+.messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 8%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* no scroll-behavior — it can break user-driven scrolling */
+}
+
+/* ---------- Bubbles ---------- */
+.bubble-row {
+  display: flex;
+  width: 100%;
+  margin-top: 6px;
+  animation: bubble-in 0.22s ease;
+}
+.bubble-row.grouped {
+  margin-top: 1px;
+}
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.bubble-row.out {
+  justify-content: flex-end;
+}
+.bubble-row.in {
+  justify-content: flex-start;
+}
+
+.bubble {
+  max-width: 58%;
+  padding: 7px 10px 6px;
+  border-radius: var(--bubble-radius);
+  position: relative;
+  background: var(--bg-bubble-in);
+  color: var(--text-bubble-in);
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-sm);
+  word-wrap: break-word;
+}
+.bubble-row.out .bubble {
+  background: var(--bg-bubble-out);
+  color: var(--text-bubble-out);
+  border-color: transparent;
+}
+.bubble-row.grouped.in .bubble {
+  border-top-left-radius: 6px;
+}
+.bubble-row.grouped.out .bubble {
+  border-top-right-radius: 6px;
+}
+
+.bubble-sender {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
+.bubble-forwarded {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+  font-style: italic;
+  background: rgba(0, 0, 0, 0.06);
+  padding: 3px 7px;
+  border-radius: 6px;
+  border-left: 2px solid var(--accent);
+}
+.bubble-forwarded svg {
+  opacity: 0.7;
+}
+.bubble-forwarded b {
+  font-style: normal;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bubble-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.42;
+  font-size: 14px;
+}
+
+/* Time — uses theme-aware variable so it stays visible in light theme */
+.bubble-meta {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-top: 3px;
+  text-align: right;
+  letter-spacing: 0.2px;
+}
+.bubble-row.out .bubble-meta {
+  /* Slightly translucent against the colored bubble so it reads as
+     secondary text but still visible in light theme. */
+  color: color-mix(in srgb, var(--text-bubble-out) 70%, transparent);
+}
+/* Fallback for browsers without color-mix */
+@supports not (color: color-mix(in srgb, white, black)) {
+  .bubble-row.out .bubble-meta {
+    color: var(--text-bubble-out);
+    opacity: 0.7;
+  }
+}
+
+/* ---------- Media ---------- */
+.bubble-media {
+  margin: 0 -2px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bubble-media img,
+.bubble-media video {
+  max-width: 240px;
+  max-height: 220px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  display: block;
+  cursor: zoom-in;
+  transition: transform var(--anim);
+}
+.bubble-media img:hover,
+.bubble-media video:hover {
+  transform: scale(1.005);
+}
+
+.bubble-media.voice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.bubble-media.voice audio {
+  width: 220px;
+  height: 32px;
+}
+
+.bubble-media.sticker img {
+  max-width: 110px;
+  max-height: 110px;
+  background: transparent;
+  cursor: default;
+}
+
+/* Animated .tgs sticker — lottie renders an SVG inside this container */
+.bubble-media.sticker-animated {
+  width: 110px;
+  height: 110px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.bubble-media.sticker-animated svg {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.bubble-media.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+  transition: var(--anim);
+}
+.bubble-media.file:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.bubble-media.file span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sticker-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 90px;
+  height: 90px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sticker-placeholder-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+.sticker-placeholder-label {
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+  color: var(--text-dim);
+  text-align: center;
+  padding: 0 6px;
+}
+
+/* ---------- Empty state ---------- */
+.empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+.empty-state-inner {
+  text-align: center;
+  color: var(--text-dim);
+}
+.empty-state-icon {
+  margin-bottom: 14px;
+  opacity: 0.35;
+}
+.empty-state-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.empty-state-sub {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+/* ---------- Lightbox ---------- */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  cursor: zoom-out;
+  animation: fade-in 0.2s ease;
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.lightbox img,
+.lightbox video {
+  max-width: 92%;
+  max-height: 92%;
+  border-radius: 6px;
+  box-shadow: var(--shadow-lg);
+  animation: scale-in 0.2s ease;
+}
+@keyframes scale-in {
+  from { transform: scale(0.95); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+/* ---------- Date divider ---------- */
+.date-divider {
+  align-self: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-soft);
+  padding: 3px 10px;
+  border-radius: 12px;
+  margin: 16px 0 8px;
+  box-shadow: var(--shadow-sm);
+  text-transform: capitalize;
+}
+
+/* =========================================================
+   Context menu (right-click)
+   ========================================================= */
+.ctx-menu {
+  position: fixed;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  z-index: 200;
+  min-width: 160px;
+  box-shadow: var(--shadow-lg);
+  animation: ctx-in 0.12s ease;
+}
+@keyframes ctx-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.ctx-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 5px;
+  transition: var(--anim);
+}
+.ctx-item:hover {
+  background: var(--accent-soft);
+}
+.ctx-item.danger {
+  color: var(--danger);
+}
+.ctx-item.danger:hover {
+  background: var(--danger-soft);
+}
+
+/* =========================================================
+   Modal (instructions)
+   ========================================================= */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 300;
+  padding: 24px;
+  animation: fade-in 0.2s ease;
+  backdrop-filter: blur(3px);
+}
+
+.modal {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  max-width: 640px;
+  width: 100%;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+  animation: scale-in 0.22s ease;
+}
+
+.modal-header {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.modal-header h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.2px;
+}
+
+.modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: var(--anim);
+}
+.modal-close:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.modal-body {
+  padding: 8px 20px 20px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.faq-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.faq-item:last-of-type {
+  border-bottom: none;
+}
+
+.faq-q {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.faq-q::before {
+  content: "Q";
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+}
+
+.faq-a {
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.55;
+  padding-left: 26px;
+}
+
+.faq-footer {
+  padding-top: 18px;
+  text-align: right;
+}
+
+.faq-ok {
+  padding: 9px 18px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  transition: var(--anim);
+}
+.faq-ok:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+  filter: brightness(1.08);
+}
+
+/* =========================================================
+   Responsive
+   ========================================================= */
+@media (max-width: 900px) {
+  .app {
+    grid-template-columns: 240px 1fr;
+  }
+  .messages {
+    padding: 14px 4%;
+  }
+  .bubble {
+    max-width: 72%;
+  }
+}

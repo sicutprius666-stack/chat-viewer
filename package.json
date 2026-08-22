@@ -1,0 +1,50 @@
+{
+  "name": "chat-viewer",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Offline desktop viewer for Telegram and WhatsApp chat exports",
+  "license": "MIT",
+  "author": "GhostCorp <tech@ghostcorp.online> (https://ghostcorp.online)",
+  "homepage": "https://github.com/GhostCorpTech/chat-viewer",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GhostCorpTech/chat-viewer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/GhostCorpTech/chat-viewer/issues"
+  },
+  "keywords": [
+    "telegram",
+    "whatsapp",
+    "chat-export",
+    "viewer",
+    "tauri",
+    "react",
+    "offline",
+    "desktop"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "cross-env MOCK=1 vite",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^1.6.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "lottie-web": "^5.12.2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^1.6.0",
+    "@vitejs/plugin-react": "^4.2.1",
+    "cross-env": "^7.0.3",
+    "vite": "^5.2.0"
+  }
+}

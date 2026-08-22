@@ -1,0 +1,66 @@
+{
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devPath": "http://localhost:1420",
+    "distDir": "../dist"
+  },
+  "package": {
+    "productName": "ChatViewer",
+    "version": "0.2.0"
+  },
+  "tauri": {
+    "allowlist": {
+      "all": false,
+      "dialog": {
+        "open": true
+      },
+      "protocol": {
+        "asset": true,
+        "assetScope": ["**"]
+      },
+      "shell": {
+        "open": true
+      },
+      "fs": {
+        "scope": ["**"]
+      }
+    },
+    "bundle": {
+      "active": true,
+      "targets": ["nsis"],
+      "identifier": "online.ghostcorp.chatviewer",
+      "publisher": "GhostCorp",
+      "copyright": "Copyright © 2026 GhostCorp",
+      "category": "Utility",
+      "shortDescription": "Offline viewer for Telegram and WhatsApp chat exports",
+      "longDescription": "ChatViewer turns raw Telegram (result.json) and WhatsApp (.txt) chat exports back into a readable messenger-style timeline, with media, search and light/dark themes. Everything stays on your machine — no accounts, no network, no telemetry.",
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/128x128@2x.png",
+        "icons/icon.ico",
+        "icons/icon.png"
+      ],
+      "windows": {
+        "nsis": {
+          "installMode": "currentUser",
+          "languages": ["English", "Russian"]
+        }
+      }
+    },
+    "security": {
+      "csp": null
+    },
+    "windows": [
+      {
+        "title": "ChatViewer",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 500,
+        "fileDropEnabled": false
+      }
+    ]
+  }
+}

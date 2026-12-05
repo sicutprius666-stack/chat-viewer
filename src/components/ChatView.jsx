@@ -38,6 +38,14 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
   const [lightbox, setLightbox] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState(null);
+  const [activeResult, setActiveResult] = useState(-1);
+  const [jumping, setJumping] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [highlightId, setHighlightId] = useState(null);
+  const searchVersion = useRef(0);
+  const jumpVersion = useRef(0);
+  const chatRef = useRef(chatId);
+  chatRef.current = chatId;
   const [showIdForm, setShowIdForm] = useState(false);
   const [idInput, setIdInput] = useState("");
   const scrollRef = useRef(null);
@@ -70,23 +78,83 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
   );
 
   useEffect(() => {
+    searchVersion.current++;
+    jumpVersion.current++;
+    clearTimeout(searchDebounce.current);
     setSearchQuery("");
     setSearchResults(null);
+    setActiveResult(-1);
+    setHighlightId(null);
+    setJumping(false);
+    setSearchError("");
+    return () => { clearTimeout(searchDebounce.current); searchVersion.current++; jumpVersion.current++; };
   }, [chatId]);
+
+  const jumpTo = async (result, index) => {
+    if (!result) return;
+    const version = ++jumpVersion.current;
+    const valid = () => version === jumpVersion.current && chatRef.current === chatId;
+    setActiveResult(index);
+    setJumping(true);
+    setSearchError("");
+    try {
+      let timeline = messages;
+      let more = hasMore;
+      // Load older pages until the target is present, preserving newer context.
+      if (!timeline.some(m => m.id === result.id)) {
+        let before = timeline[0]?.id ?? null;
+        while (true) {
+          const page = await invoke("list_messages", { chatId, beforeId: before, limit: PAGE_SIZE });
+          if (!valid()) return;
+          more = page.length === PAGE_SIZE;
+          if (!page.length) break;
+          const ordered = [...page].reverse();
+          const seen = new Set(timeline.map(m => m.id));
+          timeline = [...ordered.filter(m => !seen.has(m.id)), ...timeline];
+          if (timeline.some(m => m.id === result.id) || !more || ordered[0].id === before) break;
+          before = ordered[0].id;
+        }
+      }
+      if (!valid()) return;
+      if (!timeline.some(m => m.id === result.id)) throw new Error("Message not found in timeline");
+      setMessages(timeline);
+      setHasMore(more);
+      setHighlightId(result.id);
+    } catch (e) {
+      if (valid()) setSearchError(String(e));
+    } finally {
+      if (valid()) setJumping(false);
+    }
+  };
+
+  useEffect(() => {
+    if (highlightId == null || jumping) return;
+    const frame = requestAnimationFrame(() => {
+      const node = document.getElementById(`archive-message-${highlightId}`);
+      node?.scrollIntoView({ block: "center", behavior: "auto" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [highlightId, jumping]);
 
   const handleSearchChange = (val) => {
     setSearchQuery(val);
-    if (searchDebounce.current) clearTimeout(searchDebounce.current);
-    if (!val.trim()) {
-      setSearchResults(null);
-      return;
-    }
+    const version = ++searchVersion.current;
+    jumpVersion.current++;
+    setJumping(false);
+    setHighlightId(null);
+    setActiveResult(-1);
+    setSearchResults(null);
+    setSearchError("");
+    clearTimeout(searchDebounce.current);
+    if (!val.trim()) return;
     searchDebounce.current = setTimeout(async () => {
       try {
         const res = await invoke("search_messages", { query: val.trim(), chatId });
+        if (version !== searchVersion.current || chatRef.current !== chatId) return;
         setSearchResults(res);
+        if (res.length) await jumpTo(res[0], 0);
       } catch (e) {
-        console.error("search_messages failed", e);
+        if (version === searchVersion.current) setSearchError(String(e));
       }
     }, 250);
   };
@@ -106,7 +174,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
 
   const onScroll = () => {
     const el = scrollRef.current;
-    if (!el || !hasMore) return;
+    if (!el || !hasMore || jumping || loadingRef.current) return;
     if (el.scrollTop < 120) {
       const prevHeight = el.scrollHeight;
       const oldestId = messages[0]?.id;
@@ -203,9 +271,24 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
             placeholder={t("search.messages")}
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") handleSearchChange("");
+              if (e.key === "Enter" && searchResults?.length && !jumping) {
+                const next = (activeResult + (e.shiftKey ? -1 : 1) + searchResults.length) % searchResults.length;
+                jumpTo(searchResults[next], next);
+              }
+            }}
           />
+          {searchResults && <div style={{display:"flex",alignItems:"center",gap:6}}>
+            <span>{searchResults.length ? `${activeResult + 1} / ${searchResults.length}` : "0 / 0"}</span>
+            <button className="id-btn" disabled={jumping || !searchResults.length} onClick={() => { const i = (activeResult + 1) % searchResults.length; jumpTo(searchResults[i], i); }}>↑</button>
+            <button className="id-btn" disabled={jumping || !searchResults.length} onClick={() => { const i = (activeResult - 1 + searchResults.length) % searchResults.length; jumpTo(searchResults[i], i); }}>↓</button>
+          </div>}
+          {searchQuery && <button className="id-btn" onClick={() => handleSearchChange("")}>×</button>}
         </div>
       </div>
+      {jumping && <div className="search-results-label">Loading message…</div>}
+      {searchError && <div className="search-results-label">{searchError}</div>}
 
       {showIdForm && (
         <div className="id-form">
@@ -232,27 +315,8 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
         </div>
       )}
 
-      <div className="messages" ref={scrollRef} onScroll={searchResults ? undefined : onScroll}>
-        {searchResults ? (
-          <>
-            <div className="search-results-label">
-              {searchResults.length
-                ? t("search.found", { n: searchResults.length })
-                : t("search.none")}
-            </div>
-            {searchResults.map((m) => (
-              <MessageBubble
-                key={m.id}
-                message={m}
-                onDelete={() => handleDelete(m.id)}
-                onOpenMedia={openMedia}
-                showSender={true}
-                grouped={false}
-              />
-            ))}
-          </>
-        ) : (
-          messages.map((m, i) => {
+      <div className="messages" ref={scrollRef} onScroll={jumping ? undefined : onScroll}>
+        {          messages.map((m, i) => {
             const prev = messages[i - 1];
             const dKey = dayKey(m.date);
             const showDivider = !prev || dayKey(prev.date) !== dKey;
@@ -272,6 +336,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
                 {showDivider && (
                   <div className="date-divider">{formatDateLabel(m.date, t, locale)}</div>
                 )}
+                <div id={`archive-message-${m.id}`} style={highlightId === m.id ? {outline:"2px solid #e6b94e",outlineOffset:2,borderRadius:8,background:"rgba(230,185,78,0.12)"} : {display:"contents"}}>
                 <MessageBubble
                   message={m}
                   onDelete={() => handleDelete(m.id)}
@@ -279,6 +344,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
                   showSender={showSender}
                   grouped={grouped}
                 />
+                </div>
               </React.Fragment>
             );
           })

@@ -157,6 +157,17 @@ fn search_messages(
 }
 
 #[tauri::command]
+fn archive_page(chat_id:i64, anchor:i64, newer:bool, db:State<Db>) -> Result<Vec<MessageRow>,String> {
+    let conn=db.0.lock().map_err(|e|e.to_string())?;
+    db::archive_page(&conn,chat_id,anchor,newer).map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn archive_find(chat_id:i64, query:String, start:Option<i64>, end:Option<i64>, db:State<Db>) -> Result<Vec<i64>,String> {
+    let conn=db.0.lock().map_err(|e|e.to_string())?;
+    db::archive_find(&conn,chat_id,&query,start,end).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
 fn delete_message(message_id: i64, db: State<Db>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::delete_message(&conn, message_id).map_err(|e| e.to_string())
@@ -200,6 +211,8 @@ fn main() {
             list_chats,
             list_messages,
             search_messages,
+            archive_page,
+            archive_find,
             delete_message,
             delete_chat,
             set_my_user_id,

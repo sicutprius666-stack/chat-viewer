@@ -67,6 +67,7 @@ pub fn open_db() -> Connection {
             FOREIGN KEY(chat_id) REFERENCES chats(id)
         );
         CREATE INDEX IF NOT EXISTS idx_messages_chat_date ON messages(chat_id, date);
+        CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
         CREATE INDEX IF NOT EXISTS idx_messages_text ON messages(text);
         ",
     )
@@ -199,4 +200,25 @@ pub fn set_my_user_id(
         params![my_user_id, chat_id],
     )?;
     Ok(())
+}
+
+
+pub fn archive_page(conn: &Connection, chat_id: i64, anchor: i64, newer: bool) -> rusqlite::Result<Vec<MessageRow>> {
+    let sql = if newer {
+        "SELECT id,direction,sender_name,forwarded_from,text,media_type,media_path,date FROM messages WHERE chat_id=?1 AND deleted=0 AND id>?2 ORDER BY id ASC LIMIT 60"
+    } else {
+        "SELECT id,direction,sender_name,forwarded_from,text,media_type,media_path,date FROM messages WHERE chat_id=?1 AND deleted=0 AND id<=?2 ORDER BY id DESC LIMIT 60"
+    };
+    let mut stmt=conn.prepare(sql)?;
+    let rows=stmt.query_map(params![chat_id,anchor], |r| Ok(MessageRow{id:r.get(0)?,direction:r.get(1)?,sender_name:r.get(2)?,forwarded_from:r.get(3)?,text:r.get(4)?,media_type:r.get(5)?,media_path:r.get(6)?,date:r.get(7)?}))?;
+    rows.collect()
+}
+
+pub fn archive_find(conn: &Connection, chat_id:i64, query:&str, start:Option<i64>, end:Option<i64>) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt=conn.prepare("SELECT id,text FROM messages WHERE chat_id=?1 AND deleted=0 AND (?2 IS NULL OR date>=?2) AND (?3 IS NULL OR date<?3) ORDER BY date DESC,id DESC")?;
+    let needle=query.to_lowercase();
+    let rows=stmt.query_map(params![chat_id,start,end], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?)))?;
+    let mut ids=Vec::new();
+    for row in rows { let (id,text)=row?; if needle.is_empty() || text.unwrap_or_default().to_lowercase().contains(&needle) { ids.push(id); } }
+    Ok(ids)
 }

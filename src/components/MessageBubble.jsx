@@ -67,6 +67,7 @@ export default function MessageBubble({
   onOpenMedia,
   showSender,
   grouped,
+  highlightQuery,
 }) {
   const { t } = useLang();
   const { direction, text, media_type, media_path, date, sender_name, forwarded_from } = message;
@@ -168,7 +169,7 @@ export default function MessageBubble({
           </div>
         )}
         {renderMedia()}
-        {text && <div className="bubble-text">{text}</div>}
+        {text && <div className="bubble-text">{highlightQuery ? text.split(new RegExp("(" + highlightQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "giu")).map((part,i)=>i%2 ? <mark key={i}>{part}</mark> : part) : text}</div>}
         <div className="bubble-meta">{formatTime(date)}</div>
       </div>
 

@@ -35,6 +35,11 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
   const { t, locale } = useLang();
   const [messages, setMessages] = useState([]);
   const [hasMore, setHasMore] = useState(true);
+  const [hasNewer, setHasNewer] = useState(false);
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [calendar, setCalendar] = useState(false);
+  const [jumpDate, setJumpDate] = useState("");
   const [lightbox, setLightbox] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState(null);
@@ -81,6 +86,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     searchVersion.current++;
     jumpVersion.current++;
     clearTimeout(searchDebounce.current);
+    setFromDate(""); setToDate(""); setJumpDate(""); setCalendar(false); setHasNewer(false);
     setSearchQuery("");
     setSearchResults(null);
     setActiveResult(-1);
@@ -98,27 +104,14 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     setJumping(true);
     setSearchError("");
     try {
-      let timeline = messages;
-      let more = hasMore;
-      // Load older pages until the target is present, preserving newer context.
-      if (!timeline.some(m => m.id === result.id)) {
-        let before = timeline[0]?.id ?? null;
-        while (true) {
-          const page = await invoke("list_messages", { chatId, beforeId: before, limit: PAGE_SIZE });
-          if (!valid()) return;
-          more = page.length === PAGE_SIZE;
-          if (!page.length) break;
-          const ordered = [...page].reverse();
-          const seen = new Set(timeline.map(m => m.id));
-          timeline = [...ordered.filter(m => !seen.has(m.id)), ...timeline];
-          if (timeline.some(m => m.id === result.id) || !more || ordered[0].id === before) break;
-          before = ordered[0].id;
-        }
-      }
+      const [older, newer] = await Promise.all([
+        invoke("archive_page", {chatId, anchor:result.id, newer:false}),
+        invoke("archive_page", {chatId, anchor:result.id, newer:true})
+      ]);
       if (!valid()) return;
-      if (!timeline.some(m => m.id === result.id)) throw new Error("Message not found in timeline");
-      setMessages(timeline);
-      setHasMore(more);
+      setMessages([...older.reverse(), ...newer]);
+      setHasMore(older.length === PAGE_SIZE);
+      setHasNewer(newer.length === PAGE_SIZE);
       setHighlightId(result.id);
     } catch (e) {
       if (valid()) setSearchError(String(e));
@@ -136,7 +129,12 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     return () => cancelAnimationFrame(frame);
   }, [highlightId, jumping]);
 
-  const handleSearchChange = (val) => {
+  const dayStart = (value, next = false) => {
+    if (!value) return null;
+    const [y,m,d] = value.split("-").map(Number);
+    return new Date(y,m-1,d+(next?1:0)).getTime()/1000;
+  };
+  const handleSearchChange = (val, from = fromDate, to = toDate) => {
     setSearchQuery(val);
     const version = ++searchVersion.current;
     jumpVersion.current++;
@@ -146,10 +144,12 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     setSearchResults(null);
     setSearchError("");
     clearTimeout(searchDebounce.current);
-    if (!val.trim()) return;
+    if (!val.trim() && !from && !to) return;
+    if (from && to && from > to) { setSearchError("Invalid date range"); return; }
     searchDebounce.current = setTimeout(async () => {
       try {
-        const res = await invoke("search_messages", { query: val.trim(), chatId });
+        const ids = await invoke("archive_find", { query: val.trim(), chatId, start:dayStart(from), end:dayStart(to,true) });
+        const res = ids.map(id => ({id}));
         if (version !== searchVersion.current || chatRef.current !== chatId) return;
         setSearchResults(res);
         if (res.length) await jumpTo(res[0], 0);
@@ -172,20 +172,22 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId]);
 
-  const onScroll = () => {
+  const onScroll = async () => {
     const el = scrollRef.current;
-    if (!el || !hasMore || jumping || loadingRef.current) return;
-    if (el.scrollTop < 120) {
-      const prevHeight = el.scrollHeight;
-      const oldestId = messages[0]?.id;
-      loadPage(oldestId).then(() => {
-        requestAnimationFrame(() => {
-          if (scrollRef.current) {
-            scrollRef.current.scrollTop = scrollRef.current.scrollHeight - prevHeight;
-          }
-        });
-      });
-    }
+    if (!el || jumping || loadingRef.current || !messages.length) return;
+    const older = el.scrollTop < 120 && hasMore;
+    const newer = !older && hasNewer && el.scrollHeight-el.scrollTop-el.clientHeight < 120;
+    if (!older && !newer) return;
+    const version=jumpVersion.current;
+    loadingRef.current=true;
+    const height=el.scrollHeight, top=el.scrollTop;
+    try {
+      const page=await invoke("archive_page", {chatId, anchor:older?messages[0].id-1:messages[messages.length-1].id, newer});
+      if (chatRef.current!==chatId || version!==jumpVersion.current) return;
+      if (older) {setHasMore(page.length===PAGE_SIZE); setMessages(prev=>[...page.reverse(),...prev]);}
+      else {setHasNewer(page.length===PAGE_SIZE); setMessages(prev=>[...prev,...page]);}
+      if (older) requestAnimationFrame(()=>{if(scrollRef.current===el && version===jumpVersion.current) el.scrollTop=top+el.scrollHeight-height;});
+    } catch(e) {setSearchError(String(e));} finally {loadingRef.current=false;}
   };
 
   const handleDelete = async (msgId) => {
@@ -272,7 +274,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") handleSearchChange("");
+              if (e.key === "Escape") {setFromDate("");setToDate("");handleSearchChange("","","");}
               if (e.key === "Enter" && searchResults?.length && !jumping) {
                 const next = (activeResult + (e.shiftKey ? -1 : 1) + searchResults.length) % searchResults.length;
                 jumpTo(searchResults[next], next);
@@ -284,9 +286,18 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
             <button className="id-btn" disabled={jumping || !searchResults.length} onClick={() => { const i = (activeResult + 1) % searchResults.length; jumpTo(searchResults[i], i); }}>↑</button>
             <button className="id-btn" disabled={jumping || !searchResults.length} onClick={() => { const i = (activeResult - 1 + searchResults.length) % searchResults.length; jumpTo(searchResults[i], i); }}>↓</button>
           </div>}
-          {searchQuery && <button className="id-btn" onClick={() => handleSearchChange("")}>×</button>}
+          <button className="id-btn" title="Calendar / Календарь" onClick={()=>setCalendar(v=>!v)}>▦</button>
+          {(searchQuery || fromDate || toDate) && <button className="id-btn" onClick={() => {setFromDate("");setToDate("");handleSearchChange("","","");}}>×</button>}
         </div>
       </div>
+      {calendar && <div style={{display:"flex",flexWrap:"wrap",gap:8,padding:8,alignItems:"center"}}>
+        <label>Дата <input type="date" value={jumpDate} onChange={e=>setJumpDate(e.target.value)}/></label>
+        <button className="id-btn" disabled={!jumpDate} onClick={()=>{setFromDate(jumpDate);setToDate(jumpDate);handleSearchChange("",jumpDate,jumpDate);}}>Перейти</button>
+        <label>От <input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label>
+        <label>До <input type="date" value={toDate} onChange={e=>setToDate(e.target.value)}/></label>
+        <button className="id-btn" onClick={()=>handleSearchChange(searchQuery)}>Найти</button>
+      </div>}
+      {searchResults?.length===0 && <div className="search-results-label">{t("search.none")}</div>}
       {jumping && <div className="search-results-label">Loading message…</div>}
       {searchError && <div className="search-results-label">{searchError}</div>}
 
@@ -336,9 +347,10 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
                 {showDivider && (
                   <div className="date-divider">{formatDateLabel(m.date, t, locale)}</div>
                 )}
-                <div id={`archive-message-${m.id}`} style={highlightId === m.id ? {outline:"2px solid #e6b94e",outlineOffset:2,borderRadius:8,background:"rgba(230,185,78,0.12)"} : {display:"contents"}}>
+                <div id={`archive-message-${m.id}`} style={highlightId === m.id ? {outline:"2px solid #e6b94e",outlineOffset:2,borderRadius:8,background:"rgba(230,185,78,0.12)"} : {display:"block"}}>
                 <MessageBubble
                   message={m}
+                  highlightQuery={searchQuery.trim()}
                   onDelete={() => handleDelete(m.id)}
                   onOpenMedia={openMedia}
                   showSender={showSender}

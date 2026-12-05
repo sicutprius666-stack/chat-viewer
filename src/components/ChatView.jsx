@@ -327,7 +327,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
       )}
 
       <div className="messages" ref={scrollRef} onScroll={jumping ? undefined : onScroll}>
-        {          messages.map((m, i) => {
+        {messages.map((m, i) => {
             const prev = messages[i - 1];
             const dKey = dayKey(m.date);
             const showDivider = !prev || dayKey(prev.date) !== dKey;
@@ -360,7 +360,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
               </React.Fragment>
             );
           })
-        )}
+        }
       </div>
       {lightbox && (
         <div className="lightbox" onClick={() => setLightbox(null)}>

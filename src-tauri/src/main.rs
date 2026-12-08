@@ -168,6 +168,14 @@ fn archive_find(chat_id:i64, query:String, start:Option<i64>, end:Option<i64>, d
 }
 
 #[tauri::command]
+fn shared_media(chat_id:i64, kind:String, query:String, sender:String, start:Option<i64>, end:Option<i64>, before:Option<i64>, db:State<Db>) -> Result<Vec<MessageRow>,String> {
+    let conn=db.0.lock().map_err(|e|e.to_string())?;
+    let mut stmt=conn.prepare("SELECT id,direction,sender_name,forwarded_from,text,media_type,media_path,date FROM messages WHERE chat_id=?1 AND deleted=0 AND (?2 IS NULL OR id<?2) AND (?3 IS NULL OR date>=?3) AND (?4 IS NULL OR date<?4) AND (?5='' OR sender_id=?5 OR (sender_id IS NULL AND sender_name=?5)) AND (CASE ?6 WHEN 'media' THEN media_type IN ('photo','video','animation') WHEN 'voice' THEN media_type IN ('voice','video_note') WHEN 'audio' THEN media_type='audio' WHEN 'links' THEN lower(COALESCE(text,'')) LIKE '%http%' OR lower(COALESCE(text,'')) LIKE '%www.%' WHEN 'files' THEN media_path IS NOT NULL AND COALESCE(media_type,'') NOT IN ('photo','video','animation','voice','video_note','audio','sticker') ELSE media_type='sticker' END) AND (?7='' OR instr(lower(COALESCE(media_path,'')),lower(?7))>0 OR instr(lower(COALESCE(text,'')),lower(?7))>0) ORDER BY id DESC LIMIT 60").map_err(|e|e.to_string())?;
+    let rows=stmt.query_map(params![chat_id,before,start,end,sender,kind,query], |r| Ok(MessageRow{id:r.get(0)?,direction:r.get(1)?,sender_name:r.get(2)?,forwarded_from:r.get(3)?,text:r.get(4)?,media_type:r.get(5)?,media_path:r.get(6)?,date:r.get(7)?})).map_err(|e|e.to_string())?;
+    rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+}
+
+#[tauri::command]
 fn delete_message(message_id: i64, db: State<Db>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     db::delete_message(&conn, message_id).map_err(|e| e.to_string())
@@ -238,6 +246,7 @@ fn main() {
             search_messages,
             archive_page,
             archive_find,
+            shared_media,
             delete_message,
             delete_chat,
             set_my_user_id,

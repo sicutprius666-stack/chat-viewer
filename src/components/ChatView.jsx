@@ -387,21 +387,35 @@ function SharedMedia({chatId,ru,locale,onClose,onOpen,onJump}) {
   const [kind,setKind]=useState("media"), [query,setQuery]=useState(""), [sender,setSender]=useState(""), [from,setFrom]=useState(""), [to,setTo]=useState("");
   const [people,setPeople]=useState([]), [rows,setRows]=useState([]), [busy,setBusy]=useState(false), [more,setMore]=useState(false), [error,setError]=useState("");
   const version=useRef(0);
+  const mediaScrollRef=useRef(null), sentinelRef=useRef(null);
   useEffect(()=>{let alive=true;invoke("chat_participants",{chatId}).then(p=>{if(alive)setPeople(p)}).catch(()=>{});return()=>{alive=false}},[chatId]);
   const stamp=(v,next=false)=>{if(!v)return null;const [y,m,d]=v.split("-").map(Number);return new Date(y,m-1,d+(next?1:0)).getTime()/1000};
   const load=async(before=null)=>{const v=++version.current;setBusy(true);setError("");try{const page=await invoke("shared_media",{chatId,kind,query:query.trim(),sender,start:stamp(from),end:stamp(to,true),before});if(v!==version.current)return;setRows(old=>before?[...old,...page]:page);setMore(page.length===60)}catch(e){if(v===version.current)setError(String(e))}finally{if(v===version.current)setBusy(false)}};
   useEffect(()=>{setRows([]);setMore(false);setBusy(true);const timer=setTimeout(()=>load(),200);return()=>{clearTimeout(timer);version.current++}},[chatId,kind,query,sender,from,to]);
+  useEffect(()=>{
+    const root=mediaScrollRef.current, target=sentinelRef.current;
+    if(!root||!target||busy||!more||error||!rows.length)return;
+    let requested=false;
+    const observer=new IntersectionObserver(entries=>{
+      if(requested||!entries.some(entry=>entry.isIntersecting))return;
+      requested=true;
+      observer.disconnect();
+      load(rows.at(-1).id);
+    },{root,rootMargin:"0px 0px 600px 0px",threshold:0});
+    observer.observe(target);
+    return()=>{requested=true;observer.disconnect()};
+  },[chatId,kind,query,sender,from,to,rows,busy,more,error]);
   const tabs=[["media",tr("Фото и видео","Photos & videos")],["files",tr("Файлы","Files")],["links",tr("Ссылки","Links")],["audio",tr("Музыка","Music")],["voice",tr("Голосовые и кружки","Voice & circles")],["stickers",tr("Стикеры","Stickers")]];
   const month=m=>new Date(m.date*1000).toLocaleDateString(locale,{month:"long",year:"numeric"});
   const groups=[];for(const m of rows){const label=month(m);if(groups.at(-1)?.label!==label)groups.push({label,items:[]});groups.at(-1).items.push(m)}
   const control={background:"var(--bg-secondary, #20242b)",color:"inherit",border:"1px solid #777",borderRadius:5,padding:6};
-  return <div style={{flex:1,minHeight:0,overflowY:"auto",padding:16}}>
+  return <div ref={mediaScrollRef} style={{flex:1,minHeight:0,overflowY:"auto",padding:16}}>
     <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}><button className="id-btn" onClick={onClose}>← {tr("К чату","Back to chat")}</button><strong>{tr("Общие медиа","Shared media")}</strong></div>
     <div style={{display:"flex",gap:8,flexWrap:"wrap",margin:"12px 0"}}>{tabs.map(([k,label])=><button key={k} className="id-btn" style={kind===k?{border:"1px solid #54a78f",fontWeight:700}:undefined} onClick={()=>setKind(k)}>{label}</button>)}</div>
     <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}><input style={control} placeholder={tr("Поиск по названию или тексту","Search filename or text")} value={query} onChange={e=>setQuery(e.target.value)}/><select style={control} value={sender} onChange={e=>setSender(e.target.value)}><option value="">{tr("Все отправители","All senders")}</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><label>{tr("От","From")} <input style={control} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{tr("До","To")} <input style={control} type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
     {groups.map((g,i)=><section key={i}><h3 style={{margin:"14px 0 8px"}}>{g.label}</h3><div style={{display:"grid",gridTemplateColumns:kind==="media"||kind==="stickers"?"repeat(auto-fill,minmax(150px,1fr))":"1fr",gap:10}}>{g.items.map(m=>{const src=m.media_path?convertFileSrc(m.media_path):null;const photo=m.media_type==="photo";const video=["video","video_note","animation"].includes(m.media_type);const name=m.media_path?.split(/[\\/]/).pop();return <article key={m.id} style={{border:"1px solid #7775",borderRadius:8,padding:8,minWidth:0,overflowWrap:"anywhere"}}>
       {kind==="links"?<div style={{whiteSpace:"pre-wrap"}}>{m.text}</div>:src&&(photo?<img loading="lazy" src={src} alt={name||""} style={{width:"100%",height:150,objectFit:"cover",cursor:"pointer"}} onClick={()=>onOpen("photo",m.media_path)}/>:video?<video src={src} preload="none" controls style={{width:"100%",maxHeight:180}}/>:["audio","voice"].includes(m.media_type)?<audio src={src} controls preload="none" style={{maxWidth:"100%"}}/>:m.media_type==="sticker"&&!/\.tgs$/i.test(name)?<img src={src} loading="lazy" style={{width:"100%",height:120,objectFit:"contain"}}/>:<a href={src} download={name}>{name}</a>)}
       {kind!=="links"&&<div>{name}</div>}<div style={{fontSize:12,opacity:.75}}>{m.sender_name} · {new Date(m.date*1000).toLocaleString(locale)}</div><button className="id-btn" style={{marginTop:6}} onClick={()=>onJump(m)}>{tr("Перейти к сообщению","Go to message")} ↗</button></article>})}</div></section>)}
-    {error&&<p>{error}</p>}{busy&&<p>{tr("Загрузка…","Loading…")}</p>}{!busy&&!rows.length&&!error&&<p>{tr("Ничего не найдено","Nothing found")}</p>}{more&&!busy&&<button className="id-btn" style={{marginTop:16}} onClick={()=>load(rows.at(-1).id)}>{tr("Загрузить ещё","Load more")}</button>}
+    {error&&<p>{error}</p>}{busy&&<p>{tr("Загрузка…","Loading…")}</p>}{!busy&&!rows.length&&!error&&<p>{tr("Ничего не найдено","Nothing found")}</p>}{more&&<div ref={sentinelRef} style={{height:1}} aria-hidden="true"/>}{error&&!busy&&<button className="id-btn" onClick={()=>load(rows.length?rows.at(-1).id:null)}>{tr("Повторить","Retry")}</button>}
   </div>;
 }

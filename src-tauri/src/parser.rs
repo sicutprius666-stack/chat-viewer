@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 #[derive(Deserialize)]
 struct RawExport {
     name: Option<String>,
+    id: Option<i64>,
+    #[serde(rename = "type")]
+    chat_type: Option<String>,
     #[serde(default)]
     messages: Vec<Value>,
 }
@@ -97,6 +100,7 @@ pub fn parse_export(json_path: &Path) -> anyhow::Result<ParsedChat> {
     let parsed: RawExport = serde_json::from_str(&raw)?;
     let json_dir = json_path.parent().unwrap_or_else(|| Path::new("."));
 
+    let peer_id = parsed.id.map(|id| format!("user{}", id));
     let chat_name = parsed.name.unwrap_or_else(|| "Без названия".to_string());
     let mut messages = Vec::with_capacity(parsed.messages.len());
 
@@ -168,7 +172,7 @@ pub fn parse_export(json_path: &Path) -> anyhow::Result<ParsedChat> {
         ));
     }
 
-    let is_group = unique_senders.len() > 2;
+    let is_group = parsed.chat_type.as_deref().map(|t| t.contains("group") || t.contains("channel")).unwrap_or(false) || unique_senders.len() > 2;
 
     for (tg_id, _tmp_direction, from_id, sender_name, forwarded_from, text, media_type, media_path, date) in raw_entries {
         // Final direction logic:
@@ -179,7 +183,7 @@ pub fn parse_export(json_path: &Path) -> anyhow::Result<ParsedChat> {
         //   everything else → "out" (i.e. "me").
         let direction = if is_group {
             "in".to_string()
-        } else if sender_name.as_deref() == Some(chat_name.as_str()) {
+        } else if peer_id.as_ref().zip(from_id.as_ref()).map(|(peer, sender)| peer == sender).unwrap_or_else(|| sender_name.as_deref() == Some(chat_name.as_str())) {
             "in".to_string()
         } else {
             "out".to_string()

@@ -53,6 +53,12 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
   chatRef.current = chatId;
   const [showIdForm, setShowIdForm] = useState(false);
   const [idInput, setIdInput] = useState("");
+  const [participants, setParticipants] = useState([]);
+  const [chatName, setChatName] = useState("");
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+  const ru = locale.startsWith("ru");
+  const tr = (r,e) => ru ? r : e;
   const scrollRef = useRef(null);
   const loadingRef = useRef(false);
   const searchDebounce = useRef(null);
@@ -86,6 +92,7 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     searchVersion.current++;
     jumpVersion.current++;
     clearTimeout(searchDebounce.current);
+    setShowIdForm(false); setSettingsBusy(false); setSettingsError("");
     setFromDate(""); setToDate(""); setJumpDate(""); setCalendar(false); setHasNewer(false);
     setSearchQuery("");
     setSearchResults(null);
@@ -204,23 +211,33 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     setLightbox({ type, src: convertFileSrc(relPath) });
   };
 
-  const submitMyId = async () => {
-    if (!idInput.trim()) return;
+  const openSettings = async () => {
+    if (showIdForm) { setShowIdForm(false); return; }
+    setChatName(chat?.name || ""); setIdInput(chat?.my_user_id || "");
+    setParticipants([]); setSettingsError(""); setShowIdForm(true); setSettingsBusy(true);
     try {
-      await invoke("set_my_user_id", { chatId, myUserId: idInput.trim() });
-      // Reload messages to reflect updated direction
-      await loadPage(null).then(() => {
-        requestAnimationFrame(() => {
-          if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-        });
-      });
+      const rows = await invoke("chat_participants", {chatId});
+      if (chatRef.current === chatId) setParticipants(rows);
+    } catch (e) { if (chatRef.current === chatId) setSettingsError(String(e)); }
+    finally { if (chatRef.current === chatId) setSettingsBusy(false); }
+  };
+  const submitMyId = async () => {
+    if (!chatName.trim() || settingsBusy || jumping || loadingRef.current) return;
+    setSettingsBusy(true); setSettingsError("");
+    try {
+      await invoke("save_chat_settings", {chatId, name:chatName.trim(), myUserId:idInput || null});
+      if (chatRef.current !== chatId) return;
+      if (idInput) {
+        clearTimeout(searchDebounce.current); searchVersion.current++; jumpVersion.current++;
+        setSearchQuery(""); setSearchResults(null); setActiveResult(-1); setHighlightId(null);
+        setFromDate(""); setToDate(""); setHasNewer(false); setSearchError("");
+        await loadPage(null);
+        requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; });
+      }
       setShowIdForm(false);
-      setIdInput("");
       if (onChatUpdated) onChatUpdated();
-    } catch (e) {
-      console.error("set_my_user_id failed", e);
-      alert(t("error.saveId") + e);
-    }
+    } catch (e) { if (chatRef.current === chatId) setSettingsError(String(e)); }
+    finally { if (chatRef.current === chatId) setSettingsBusy(false); }
   };
 
   if (!chatId) {
@@ -252,17 +269,9 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
             </span>
           )}
           {chat?.is_group && <span className="src-tag group">{t("chat.group")}</span>}
-          {chat?.is_group && (
-            <button
-              className="id-btn"
-              onClick={() => setShowIdForm((v) => !v)}
-              title={t("chat.setMyIdHint")}
-            >
-              {chat?.my_user_id
-                ? t("chat.myId", { id: chat.my_user_id })
-                : t("chat.setMyId")}
-            </button>
-          )}
+          <button className="id-btn" onClick={openSettings}>
+            {tr("Участники", "Participants")}
+          </button>
         </div>
         <div className="chat-header-right">
           <span className="chat-header-sub">
@@ -303,25 +312,19 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
 
       {showIdForm && (
         <div className="id-form">
-          <div className="id-form-text">
-            {t("idForm.line1")}<br/>
-            {t("idForm.line2a")} <b>{t("idForm.line2b")}</b> {t("idForm.line2c")}{" "}
-            <code>from_id</code> {t("idForm.line2d")} <code>user123456789</code>
-            {t("idForm.line2e")}
-          </div>
+          <div className="id-form-text">{tr("Название диалога", "Chat name")}</div>
+          <div className="id-form-row"><input className="id-form-input" value={chatName} onChange={e=>setChatName(e.target.value)} disabled={settingsBusy}/></div>
+          {chat?.source_type === "tg" && <>
+            <div className="id-form-text">{tr("Кто ты в этой переписке? Твои сообщения будут справа.", "Choose yourself. Your messages will appear on the right.")}</div>
+            <div className="id-form-row"><select className="id-form-input" value={idInput} onChange={e=>setIdInput(e.target.value)} disabled={settingsBusy}>
+              <option value="">{tr("Не менять стороны", "Keep current sides")}</option>
+              {participants.map(p=><option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
+            </select></div>
+          </>}
+          {settingsError && <div className="id-form-text">{settingsError}</div>}
           <div className="id-form-row">
-            <input
-              className="id-form-input"
-              placeholder="user123456789"
-              value={idInput}
-              onChange={(e) => setIdInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && submitMyId()}
-              autoFocus
-            />
-            <button className="id-form-ok" onClick={submitMyId}>{t("idForm.save")}</button>
-            <button className="id-form-cancel" onClick={() => setShowIdForm(false)}>
-              {t("idForm.cancel")}
-            </button>
+            <button className="id-form-ok" disabled={settingsBusy || jumping || !chatName.trim()} onClick={submitMyId}>{t("idForm.save")}</button>
+            <button className="id-form-cancel" disabled={settingsBusy} onClick={()=>setShowIdForm(false)}>{t("idForm.cancel")}</button>
           </div>
         </div>
       )}
@@ -374,3 +377,4 @@ export default function ChatView({ chatId, chat, onChatUpdated }) {
     </div>
   );
 }
+

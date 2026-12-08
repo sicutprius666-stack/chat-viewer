@@ -185,6 +185,31 @@ fn set_my_user_id(chat_id: i64, my_user_id: String, db: State<Db>) -> Result<(),
     db::set_my_user_id(&conn, chat_id, &my_user_id).map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+struct Participant { id: String, name: String }
+
+#[tauri::command]
+fn chat_participants(chat_id: i64, db: State<Db>) -> Result<Vec<Participant>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare("SELECT sender_id, COALESCE(MAX(NULLIF(sender_name,'')), sender_id) FROM messages WHERE chat_id=?1 AND deleted=0 AND sender_id IS NOT NULL AND sender_id<>'' GROUP BY sender_id ORDER BY 2,1").map_err(|e| e.to_string())?;
+    let rows = stmt.query_map(params![chat_id], |r| Ok(Participant { id:r.get(0)?, name:r.get(1)? })).map_err(|e| e.to_string())?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_chat_settings(chat_id: i64, name: String, my_user_id: Option<String>, db: State<Db>) -> Result<(), String> {
+    if name.trim().is_empty() { return Err("Empty chat name".into()); }
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    if let Some(ref id) = my_user_id {
+        let count: i64 = tx.query_row("SELECT COUNT(*) FROM messages WHERE chat_id=?1 AND sender_id=?2 AND deleted=0", params![chat_id,id], |r| r.get(0)).map_err(|e| e.to_string())?;
+        if count == 0 { return Err("Unknown participant".into()); }
+        db::set_my_user_id(&tx, chat_id, id).map_err(|e| e.to_string())?;
+    }
+    tx.execute("UPDATE chats SET name=?1 WHERE id=?2", params![name.trim(),chat_id]).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 /// Reads and decompresses a Telegram `.tgs` sticker file, returning the
 /// inner Lottie JSON so the frontend can render it via lottie-web.
 #[tauri::command]
@@ -216,6 +241,8 @@ fn main() {
             delete_message,
             delete_chat,
             set_my_user_id,
+            chat_participants,
+            save_chat_settings,
             read_tgs
         ])
         .run(tauri::generate_context!())
